@@ -47,7 +47,7 @@ Les scripts peuvent être utilisés seuls ou depuis le manager.
 
 ## Prérequis
 
-Avant d'exécuter les scripts PowerShell fournis dans cet atelier, assurez-vous de remplir les conditions suivantes :
+Avant d'exécuter les scripts PowerShell fournis dans ce repo, assurez-vous de remplir les conditions suivantes :
 
 ### Module Active Directory : 
 
