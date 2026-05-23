@@ -45,6 +45,45 @@ Les scripts peuvent être utilisés seuls ou depuis le manager.
   - [Modification de l'OU d'un utilisateur](#modification-de-lOU-dun-utilisateur-modify_ad_user_OUUps1)
 </details>
 
+## Structure du projet
+
+```
+AD-powershell-manager/
+├── Scripts/
+│   ├── Informations/
+│   │   ├── infos_AD_domain.ps1
+│   │   ├── infos_AD_users.ps1
+│   │   ├── infos_AD_groups.ps1
+│   │   ├── infos_AD_OU.ps1
+│   │   ├── report_AD_inactiveUsers.ps1
+│   │   ├── report_AD_disabledUsers.ps1
+│   │   ├── report_AD_securityGroups.ps1
+│   │   └── report_AD_complete.ps1
+│   ├── Utilisateurs/
+│   │   ├── create_AD_user.ps1
+│   │   ├── add_AD_newEmployee.ps1
+│   │   ├── modify_AD_user.ps1
+│   │   ├── enable_AD_user.ps1
+│   │   ├── disable_AD_user.ps1
+│   │   ├── add_AD_users_to_group.ps1
+│   │   ├── delete_AD_user.ps1
+│   │   ├── remove_AD_employee.ps1
+│   │   ├── reactivate_AD_employee.ps1
+│   │   └── reset_AD_employeePassword.ps1
+│   ├── Groupes/
+│   │   ├── create_AD_group.ps1
+│   │   ├── add_AD_groups_in_OU.ps1
+│   │   ├── add_AD_group_in_group.ps1
+│   │   └── remove_AD_member_from_group.ps1
+│   └── OUs/
+│       ├── create_AD_OU.ps1
+│       └── modify_AD_user_OU.ps1
+├── CSV/
+│   └── (exemples de fichiers CSV pour les imports en masse)
+├── LICENSE
+└── README.MD
+```
+
 ## Prérequis
 
 Avant d'exécuter les scripts PowerShell fournis dans ce repo, assurez-vous de remplir les conditions suivantes :
@@ -767,3 +806,6 @@ Affiche uniquement le résumé dans la console sans exporter en HTML.
 - **Mots de passe expirés** : Liste des utilisateurs devant changer leur mot de passe
 - **Statistiques par département** : Répartition des utilisateurs actifs/désactivés par département
 
+## Licence
+
+Ce projet est sous licence GPL-3.0 — voir le fichier [LICENSE](LICENSE) pour les détails.
