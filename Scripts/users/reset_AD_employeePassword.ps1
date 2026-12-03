@@ -4,7 +4,9 @@
 .DESCRIPTION
     Ce script réinitialise le mot de passe d'un utilisateur Active Directory en générant un nouveau mot de passe aléatoire sécurisé.
     Il force l'utilisateur à changer son mot de passe à la prochaine connexion et déverrouille le compte si nécessaire.
-    Le nouveau mot de passe est affiché pour transmission sécurisée.
+    Le nouveau mot de passe est affiché une seule fois pour transmission sécurisée ; il n'est jamais écrit dans le journal.
+    Si le compte est désactivé, le script avertit et s'arrête sans rien modifier : la réactivation
+    relève de reactivate_AD_employee.ps1.
 .EXAMPLE
     .\reset_AD_employeePassword.ps1 -Login "jdoe"
     Réinitialise le mot de passe de l'utilisateur "jdoe" et affiche le nouveau mot de passe.
@@ -70,7 +72,19 @@ Function Reset-EmployeePassword {
     Write-Host "`nUtilisateur trouvé: $displayName" -ForegroundColor Cyan
     Write-Host "Statut: $(if ($user.Enabled) { 'Activé' } else { 'Désactivé' })" -ForegroundColor $(if ($user.Enabled) { 'Green' } else { 'Yellow' })
     Write-Host "Verrouillé: $(if ($user.LockedOut) { 'Oui' } else { 'Non' })" -ForegroundColor $(if ($user.LockedOut) { 'Red' } else { 'Green' })
-    
+
+    # Un compte désactivé l'a été pour une raison (départ, suspension, incident).
+    # Le contrôle est placé avant toute écriture : réinitialiser le mot de passe d'un
+    # compte désactivé ne sert à rien et la réactivation reste du ressort de
+    # reactivate_AD_employee.ps1, qui la trace comme telle.
+    if (-not $user.Enabled) {
+        Write-Host "`nAvertissement: Le compte '$Login' est désactivé." -ForegroundColor Yellow
+        Write-Host "Le mot de passe n'a pas été réinitialisé et le compte n'a pas été réactivé." -ForegroundColor Yellow
+        Write-Host "Pour réactiver ce compte, utilisez: .\reactivate_AD_employee.ps1 -Login '$Login'" -ForegroundColor Cyan
+        log_Action -Message "Réinitialisation du mot de passe de '$Login' refusée par l'opérateur '$operator' - compte désactivé. Réactivation à effectuer via reactivate_AD_employee.ps1." -LogFilePath $LogFilePath
+        return
+    }
+
     # Demander confirmation
     $confirmation = Read-Host "`nÊtes-vous sûr de vouloir réinitialiser le mot de passe (y/n)?"
     if ($confirmation -ne 'y' -and $confirmation -ne 'Y') {
@@ -100,14 +114,6 @@ Function Reset-EmployeePassword {
             Unlock-ADAccount -Identity $user.SamAccountName -ErrorAction Stop
             log_Action -Message "Compte déverrouillé pour l'utilisateur '$Login'." -LogFilePath $LogFilePath
             Write-Host "Compte déverrouillé avec succès." -ForegroundColor Green
-        }
-
-        # Activer le compte si désactivé
-        if (-not $user.Enabled) {
-            Write-Host "Activation du compte..." -ForegroundColor Yellow
-            Enable-ADAccount -Identity $user.SamAccountName -ErrorAction Stop
-            log_Action -Message "Compte activé pour l'utilisateur '$Login'." -LogFilePath $LogFilePath
-            Write-Host "Compte activé avec succès." -ForegroundColor Green
         }
 
         # Afficher le nouveau mot de passe
