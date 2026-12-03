@@ -1,4 +1,4 @@
-<#
+﻿<#
 .SYNOPSIS
     Création d'utilisateurs dans Active Directory.
 .DESCRIPTION
@@ -138,6 +138,10 @@ Function get_group_by_department {
 }
 
 Function send_welcome_email {
+    # Le mot de passe doit transiter en clair ici : c'est le seul endroit où il est montré
+    # à l'opérateur, et il n'est ni journalisé ni conservé après l'affichage.
+    [Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSAvoidUsingPlainTextForPassword', 'TempPassword',
+        Justification = "Mot de passe temporaire destiné à l'affichage unique, jamais journalisé.")]
     param (
         [string]$Prenom,
         [string]$Nom,
@@ -147,7 +151,7 @@ Function send_welcome_email {
         [string]$Departement,
         [string]$Manager,
         [string]$TempPassword,
-        [string]$PasswordNotice = "(communiqué séparément)",
+        [string]$NoticeText = "(communiqué séparément)",
         [string]$LogFile
     )
 
@@ -157,7 +161,7 @@ Function send_welcome_email {
     if ($TempPassword) {
         $passwordLine = $TempPassword
     } else {
-        $passwordLine = $PasswordNotice
+        $passwordLine = $NoticeText
     }
 
     $welcomeMessage = @"
@@ -220,6 +224,8 @@ Function add_user_to_groups {
 
 
 Function create_AD_user {
+    [Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSAvoidUsingPlainTextForPassword', 'TempPassword',
+        Justification = "Mot de passe temporaire transmis à l'affichage unique, jamais journalisé.")]
     param (
         [string]$Prenom,
         [string]$Nom,
@@ -232,7 +238,7 @@ Function create_AD_user {
         [string]$Groupe,
         [SecureString]$Password,
         [string]$TempPassword,
-        [string]$PasswordNotice = "(communiqué séparément)",
+        [string]$NoticeText = "(communiqué séparément)",
         [bool]$Enable,
         [string]$LogFile
     )
@@ -387,7 +393,7 @@ Function create_AD_user {
     add_user_to_groups -Login $Login -Groupe $Groupe -LogFile $LogFile
     
     # Envoyer l'email de bienvenue
-    send_welcome_email -Prenom $Prenom -Nom $Nom -Login $Login -Email $Email -Titre $Titre -Departement $Departement -Manager $Manager -TempPassword $TempPassword -PasswordNotice $PasswordNotice -LogFile $LogFile
+    send_welcome_email -Prenom $Prenom -Nom $Nom -Login $Login -Email $Email -Titre $Titre -Departement $Departement -Manager $Manager -TempPassword $TempPassword -NoticeText $NoticeText -LogFile $LogFile
     
     # Enregistrer le message final dans le log
     log_message -Message $logMessage -LogFile $LogFile
@@ -508,7 +514,7 @@ if ($FilePath) {
                 Email = $email
                 OU = $ou
                 Password = $password
-                PasswordNotice = "(voir le récapitulatif en fin d'exécution)"
+                NoticeText = "(voir le récapitulatif en fin d'exécution)"
                 Enable = $Enable
                 LogFile = $logFile
             }

@@ -37,6 +37,8 @@ Function New-ADRestrictedLogDirectory {
     .EXAMPLE
         $logDir = New-ADRestrictedLogDirectory -Path "C:\logs\password_reset"
     #>
+    [Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSUseShouldProcessForStateChangingFunctions', '',
+        Justification = "Création idempotente d'un répertoire de journal, appelée pendant l'initialisation d'un script ; -WhatIf n'apporterait rien et empêcherait la journalisation.")]
     param (
         [Parameter(Mandatory = $true)]
         [string]$Path

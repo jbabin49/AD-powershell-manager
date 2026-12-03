@@ -76,6 +76,8 @@ Function New-ADSecurePassword {
         $plain = New-ADSecurePassword -Length 16
         $secure = ConvertTo-SecureString -String $plain -AsPlainText -Force
     #>
+    [Diagnostics.CodeAnalysis.SuppressMessageAttribute('PSUseShouldProcessForStateChangingFunctions', '',
+        Justification = "La fonction ne modifie aucun état : elle calcule et retourne une valeur.")]
     param (
         [int]$Length = 16
     )
