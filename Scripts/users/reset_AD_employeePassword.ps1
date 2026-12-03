@@ -33,8 +33,9 @@ param (
 # Importer le module Active Directory
 Import-Module ActiveDirectory
 
-# Importer les fonctions communes (génération de mot de passe cryptographique)
+# Importer les fonctions communes (génération de mot de passe, répertoires de journaux)
 . (Join-Path -Path $PSScriptRoot -ChildPath "..\common\AD_PasswordTools.ps1")
+. (Join-Path -Path $PSScriptRoot -ChildPath "..\common\AD_LogTools.ps1")
 
 Function log_Action {
     param (
@@ -148,10 +149,7 @@ if (-not $Login) {
 
 # Initialiser le fichier log si non fourni
 if (-not $LogFilePath) {
-    $logDir = "C:\logs\password_reset"
-    if (-not (Test-Path -Path $logDir)) {
-        New-Item -ItemType Directory -Path $logDir -Force | Out-Null
-    }
+    $logDir = New-ADRestrictedLogDirectory -Path "C:\logs\password_reset"
     $dateStr = Get-Date -Format "yyyyMMdd_HHmmss"
     $LogFilePath = Join-Path -Path $logDir -ChildPath "password_reset_$dateStr.log"
 }

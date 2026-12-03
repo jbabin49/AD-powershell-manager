@@ -37,14 +37,18 @@ param (
 # Importer le module Active Directory
 Import-Module ActiveDirectory
 
-# Importer les fonctions communes (génération de mot de passe cryptographique)
+# Importer les fonctions communes (génération de mot de passe, répertoires de journaux)
 . (Join-Path -Path $PSScriptRoot -ChildPath "..\common\AD_PasswordTools.ps1")
+. (Join-Path -Path $PSScriptRoot -ChildPath "..\common\AD_LogTools.ps1")
 
 Function log_Action {
     param (
         [string]$Message,
         [string]$LogFilePath
     )
+    if (-not $LogFilePath) {
+        return
+    }
     $timestamp = Get-Date -Format "yyyy-MM-dd HH:mm:ss"
     $logEntry = "$timestamp - $Message"
     Add-Content -Path $LogFilePath -Value $logEntry
@@ -246,10 +250,7 @@ if (-not $Login) {
 
 # Initialiser le fichier log si non fourni
 if (-not $LogFilePath) {
-    $logDir = "C:\logs\user_reactivation"
-    if (-not (Test-Path -Path $logDir)) {
-        New-Item -ItemType Directory -Path $logDir -Force | Out-Null
-    }
+    $logDir = New-ADRestrictedLogDirectory -Path "C:\logs\user_reactivation"
     $dateStr = Get-Date -Format "yyyyMMdd_HHmmss"
     $LogFilePath = Join-Path -Path $logDir -ChildPath "reactivation_log_$dateStr.log"
 }

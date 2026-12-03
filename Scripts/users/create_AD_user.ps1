@@ -64,8 +64,9 @@ param (
 # Importer le module Active Directory
 Import-Module ActiveDirectory
 
-# Importer les fonctions communes (génération de mot de passe cryptographique)
+# Importer les fonctions communes (génération de mot de passe, répertoires de journaux)
 . (Join-Path -Path $PSScriptRoot -ChildPath "..\common\AD_PasswordTools.ps1")
+. (Join-Path -Path $PSScriptRoot -ChildPath "..\common\AD_LogTools.ps1")
 
 Function define_logfile {
     param (
@@ -73,10 +74,7 @@ Function define_logfile {
         [string]$Nom
     )
     $dateStr = Get-Date -Format "yyyyMMdd_HHmmss"
-    $logDir = "C:\logs\user_creation"
-    if (-not (Test-Path -Path $logDir)) {
-        New-Item -ItemType Directory -Path $logDir | Out-Null
-    }
+    $logDir = New-ADRestrictedLogDirectory -Path "C:\logs\user_creation"
     $logFileName = "$($Prenom.ToLower()).$($Nom.ToLower())_$dateStr.log"
     return Join-Path -Path $logDir -ChildPath $logFileName
 }
