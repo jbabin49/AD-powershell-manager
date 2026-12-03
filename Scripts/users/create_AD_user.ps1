@@ -30,7 +30,9 @@
     Les groupes auxquels l'utilisateur sera ajouté, séparés par des virgules. (facultatif)
 .PARAMETER Password
     Le mot de passe de l'utilisateur en tant que SecureString. (facultatif) 
-    Si non spécifié, un mot de passe par défaut sera utilisé ("TempP@ssw0rd123456!").
+    Si non spécifié, un mot de passe aléatoire unique est généré pour ce compte
+    (générateur cryptographique, voir Scripts/common/AD_PasswordTools.ps1).
+    Il est affiché une seule fois à l'écran et n'est jamais écrit dans le journal.
     Exemple: $securePass = Read-Host "Mot de passe" -AsSecureString
     L'option pour que l'utilisateur change son mot de passe à la prochaine connexion est activée par défaut pour des raisons de sécurité.
 .PARAMETER Enable
@@ -61,6 +63,9 @@ param (
 
 # Importer le module Active Directory
 Import-Module ActiveDirectory
+
+# Importer les fonctions communes (génération de mot de passe cryptographique)
+. (Join-Path -Path $PSScriptRoot -ChildPath "..\common\AD_PasswordTools.ps1")
 
 Function define_logfile {
     param (
@@ -143,9 +148,20 @@ Function send_welcome_email {
         [string]$Titre,
         [string]$Departement,
         [string]$Manager,
+        [string]$TempPassword,
+        [string]$PasswordNotice = "(communiqué séparément)",
         [string]$LogFile
     )
-    
+
+    # Le mot de passe n'est affiché que si l'appelant l'a fourni en clair, et une seule
+    # fois : en import CSV il est repris dans le récapitulatif final, et lorsque
+    # l'administrateur a fourni son propre SecureString il n'est pas connu ici.
+    if ($TempPassword) {
+        $passwordLine = $TempPassword
+    } else {
+        $passwordLine = $PasswordNotice
+    }
+
     $welcomeMessage = @"
 
 ===========================================
@@ -159,7 +175,7 @@ Bienvenue chez TechSecure ! Nous sommes ravis de vous accueillir au sein de notr
 Votre compte a été créé avec les informations suivantes :
 - Login : $Login
 - E-mail : $Email
-- Mot de passe temporaire : TempP@ssw0rd123456!
+- Mot de passe temporaire : $passwordLine
 
 Ce mot de passe est temporaire et vous serez invité à le changer lors de votre première connexion.
 
@@ -217,6 +233,8 @@ Function create_AD_user {
         [string]$Departement,
         [string]$Groupe,
         [SecureString]$Password,
+        [string]$TempPassword,
+        [string]$PasswordNotice = "(communiqué séparément)",
         [bool]$Enable,
         [string]$LogFile
     )
@@ -238,10 +256,14 @@ Function create_AD_user {
         throw "Erreur: Le paramètre OU est obligatoire."
     }
 
-    # Utiliser un mot de passe par défaut si aucun n'est fourni
+    # Générer un mot de passe aléatoire unique si aucun n'est fourni.
+    # Le clair reste dans une variable locale : il est affiché une fois et jamais journalisé.
     if (-not $Password) {
-        $Password = ConvertTo-SecureString "TempP@ssw0rd123456!" -AsPlainText -Force
-        $logMessage += "`n`n Aucun mot de passe spécifié pour l'utilisateur $Prenom $Nom. Utilisation du mot de passe par défaut."
+        if (-not $TempPassword) {
+            $TempPassword = New-ADSecurePassword -Length 16
+        }
+        $Password = ConvertTo-SecureString -String $TempPassword -AsPlainText -Force
+        $logMessage += "`n`n Aucun mot de passe spécifié pour l'utilisateur $Prenom $Nom. Un mot de passe aléatoire unique a été généré (non journalisé)."
     }
 
     # Vérifier la présence de Département
@@ -367,13 +389,12 @@ Function create_AD_user {
     add_user_to_groups -Login $Login -Groupe $Groupe -LogFile $LogFile
     
     # Envoyer l'email de bienvenue
-    send_welcome_email -Prenom $Prenom -Nom $Nom -Login $Login -Email $Email -Titre $Titre -Departement $Departement -Manager $Manager -LogFile $LogFile
+    send_welcome_email -Prenom $Prenom -Nom $Nom -Login $Login -Email $Email -Titre $Titre -Departement $Departement -Manager $Manager -TempPassword $TempPassword -PasswordNotice $PasswordNotice -LogFile $LogFile
     
     # Enregistrer le message final dans le log
     log_message -Message $logMessage -LogFile $LogFile
     
     return $logMessage
-    return $Password
 }
 
 Function verify_and_create_OU {
@@ -433,6 +454,8 @@ if ($FilePath) {
         $users = Import-Csv -Path $FilePath -Delimiter ','
         $successCount = 0
         $errorCount = 0
+        # Récapitulatif des identifiants, affiché une seule fois en fin d'exécution
+        $credentialSummary = @()
         
         foreach ($user in $users) {
             $prenom = $user.Prenom.Trim()
@@ -462,10 +485,14 @@ if ($FilePath) {
                 }
             }
 
+            # Un mot de passe aléatoire différent par compte si le CSV n'en fournit pas.
+            # Aucun affichage ici : tout passe par le récapitulatif final.
             if (-not $password) {
-                $password = ConvertTo-SecureString "TempP@ssw0rd123456!" -AsPlainText -Force 
+                $plainPassword = New-ADSecurePassword -Length 16
+                $password = ConvertTo-SecureString -String $plainPassword -AsPlainText -Force
             } else {
-                $password = ConvertTo-SecureString $password -AsPlainText -Force
+                $plainPassword = $null
+                $password = ConvertTo-SecureString -String $password -AsPlainText -Force
             }
 
             # Créer le fichier de log pour cet utilisateur
@@ -483,6 +510,7 @@ if ($FilePath) {
                 Email = $email
                 OU = $ou
                 Password = $password
+                PasswordNotice = "(voir le récapitulatif en fin d'exécution)"
                 Enable = $Enable
                 LogFile = $logFile
             }
@@ -497,6 +525,17 @@ if ($FilePath) {
                 Write-Host "'$prenom $nom' créé." -ForegroundColor Green
                 log_message -Message "Utilisateur '$prenom $nom' créé avec succès." -LogFile $logFile
                 $successCount++
+
+                if ($plainPassword) {
+                    $summaryPassword = $plainPassword
+                } else {
+                    $summaryPassword = "(fourni dans le CSV)"
+                }
+                $credentialSummary += New-Object PSObject -Property @{
+                    Utilisateur  = "$prenom $nom"
+                    Login        = $login
+                    MotDePasse   = $summaryPassword
+                }
             }
             catch {
                 Write-Host "Erreur pour '$prenom $nom': $_" -ForegroundColor Red
@@ -514,6 +553,18 @@ if ($FilePath) {
         }
         if ($errorCount -gt 0) {
             Write-Host "$errorCount utilisateur(s) en erreur" -ForegroundColor Red
+        }
+
+        # Récapitulatif des identifiants : affichage unique, à l'écran uniquement.
+        # Ces mots de passe ne sont écrits dans aucun fichier journal.
+        if ($credentialSummary.Count -gt 0) {
+            Write-Host ("="*78) -ForegroundColor Cyan
+            Write-Host "     MOTS DE PASSE TEMPORAIRES À COMMUNIQUER AUX UTILISATEURS" -ForegroundColor Yellow
+            Write-Host ("="*78) -ForegroundColor Cyan
+            $credentialSummary | Format-Table -Property Utilisateur, Login, MotDePasse -AutoSize | Out-Host
+            Write-Host "Ces mots de passe doivent être changés à la première connexion." -ForegroundColor Yellow
+            Write-Host "Ils ne sont affichés qu'ici et ne sont enregistrés dans aucun journal." -ForegroundColor Yellow
+            Write-Host ("="*78) -ForegroundColor Cyan
         }
     }
 }
@@ -561,9 +612,12 @@ else { #Sinon, créer un seul utilisateur avec les paramètres fournis
     # Vérifier et créer l'OU si nécessaire
     verify_and_create_OU -OU $OU
 
-    # Utiliser un mot de passe par défaut si aucun n'est fourni
+    # Générer un mot de passe aléatoire unique si aucun n'est fourni.
+    # Il sera affiché une seule fois, dans l'email de bienvenue.
+    $plainPassword = $null
     if (-not $Password) {
-        $Password = ConvertTo-SecureString "TempP@ssw0rd123456!" -AsPlainText -Force
+        $plainPassword = New-ADSecurePassword -Length 16
+        $Password = ConvertTo-SecureString -String $plainPassword -AsPlainText -Force
     }
 
     # Construire les paramètres dynamiquement
@@ -577,6 +631,7 @@ else { #Sinon, créer un seul utilisateur avec les paramètres fournis
         Enable = $Enable
         LogFile = $logFile
     }
+    if ($plainPassword) { $params['TempPassword'] = $plainPassword }
     if ($Titre) { $params['Titre'] = $Titre }
     if ($Departement) { $params['Departement'] = $Departement }
     if ($Manager) { $params['Manager'] = $Manager }
