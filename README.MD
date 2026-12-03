@@ -5,6 +5,7 @@ Les scripts peuvent être utilisés seuls ou depuis le manager.
 <details>
   <summary><h2>Prérequis</h2></summary>
 
+  - [Sécurité des mots de passe](#sécurité-des-mots-de-passe)
   - [Module Active Directory](#module-active-directory-)
   - [Permissions](#permissions-)
   - [Exécution de scripts PowerShell](#exécution-de-scripts-powershell-)
@@ -18,7 +19,7 @@ Les scripts peuvent être utilisés seuls ou depuis le manager.
   - [Infos du domaine](#infos-du-domaine-infos_ad_domainps1)
   - [Infos d'utilisateurs](#infos-dutilisateurs-infos_ad_usersps1)
   - [Infos de groupes](#infos-de-groupes-infos_ad_groupsps1)
-  - [Informations sur les OU](#informations-sur-les-OUs-infos_ad_OUps1)
+  - [Informations sur les OU](#informations-sur-les-ou-infos_ad_oups1)
   - [Rapport des utilisateurs inactifs](#rapport-des-utilisateurs-inactifs-report_ad_inactiveusersps1)
   - [Rapport des utilisateurs désactivés](#rapport-des-utilisateurs-désactivés-report_ad_disabledusersps1)
   - [Rapport des groupes de sécurité](#rapport-des-groupes-de-sécurité-report_ad_securitygroupsps1)
@@ -40,9 +41,9 @@ Les scripts peuvent être utilisés seuls ou depuis le manager.
   - [Ajout de groupes dans des groupes](#ajout-de-groupes-dans-des-groupes-add_ad_group_in_groupps1)
   - [Retrait de membres d'un groupe](#retrait-de-membres-dun-groupe-remove_ad_member_from_groupps1)
 
-  ### Gestion des unités d'organisation (OU)s
-  - [Création d'OU](#création-dou-create_ad_OUps1)
-  - [Modification de l'OU d'un utilisateur](#modification-de-lOU-dun-utilisateur-modify_ad_user_OUUps1)
+  ### Gestion des unités d'organisation (OU)
+  - [Création d'OU](#création-dou-create_ad_oups1)
+  - [Modification de l'OU d'un utilisateur](#modification-de-lou-dun-utilisateur-modify_ad_user_oups1)
 </details>
 
 ## Structure du projet
@@ -50,7 +51,11 @@ Les scripts peuvent être utilisés seuls ou depuis le manager.
 ```
 AD-powershell-manager/
 ├── Scripts/
-│   ├── Informations/
+│   ├── AD_Manager.ps1
+│   ├── common/
+│   │   ├── AD_PasswordTools.ps1
+│   │   └── AD_LogTools.ps1
+│   ├── infos/
 │   │   ├── infos_AD_domain.ps1
 │   │   ├── infos_AD_users.ps1
 │   │   ├── infos_AD_groups.ps1
@@ -59,7 +64,7 @@ AD-powershell-manager/
 │   │   ├── report_AD_disabledUsers.ps1
 │   │   ├── report_AD_securityGroups.ps1
 │   │   └── report_AD_complete.ps1
-│   ├── Utilisateurs/
+│   ├── users/
 │   │   ├── create_AD_user.ps1
 │   │   ├── add_AD_newEmployee.ps1
 │   │   ├── modify_AD_user.ps1
@@ -70,7 +75,7 @@ AD-powershell-manager/
 │   │   ├── remove_AD_employee.ps1
 │   │   ├── reactivate_AD_employee.ps1
 │   │   └── reset_AD_employeePassword.ps1
-│   ├── Groupes/
+│   ├── groups/
 │   │   ├── create_AD_group.ps1
 │   │   ├── add_AD_groups_in_OU.ps1
 │   │   ├── add_AD_group_in_group.ps1
@@ -79,9 +84,84 @@ AD-powershell-manager/
 │       ├── create_AD_OU.ps1
 │       └── modify_AD_user_OU.ps1
 ├── CSV/
-│   └── (exemples de fichiers CSV pour les imports en masse)
+│   ├── sample_user_add.csv
+│   ├── sample_user_add_groups.csv
+│   ├── sample_group_creation.csv
+│   ├── sample_member_removal.csv
+│   └── sample_ou_creation.csv
+├── PSScriptAnalyzerSettings.psd1
 ├── LICENSE
 └── README.MD
+```
+
+## Sécurité des mots de passe
+
+Les scripts qui attribuent un mot de passe (`create_AD_user.ps1`, `add_AD_newEmployee.ps1`,
+`reset_AD_employeePassword.ps1`, `reactivate_AD_employee.ps1`) suivent les règles suivantes.
+
+**Génération**
+
+Chaque compte reçoit un mot de passe aléatoire unique de 16 caractères. Il n'existe aucun mot de
+passe par défaut : deux comptes créés par le même import n'ont jamais le même mot de passe.
+
+La génération est centralisée dans `Scripts/common/AD_PasswordTools.ps1`
+(`New-ADSecurePassword`) et repose sur `System.Security.Cryptography.RandomNumberGenerator`.
+`Get-Random` n'est pas utilisé : il s'appuie sur `System.Random`, un générateur pseudo-aléatoire
+non cryptographique. `Get-SecureRandom` ne l'est pas non plus, car il n'existe qu'à partir de
+PowerShell 7.4 alors que ces scripts doivent rester exécutables en Windows PowerShell 5.1.
+
+**Affichage et transmission**
+
+Le mot de passe est affiché **une seule fois**, à l'écran, au moment de l'opération :
+
+- création d'un utilisateur : dans l'email de bienvenue affiché à l'opérateur ;
+- import CSV : dans un unique tableau récapitulatif en fin d'exécution, et non ligne par ligne ;
+- réinitialisation et réactivation : dans un encadré affiché juste après l'opération.
+
+Il doit être transmis à l'utilisateur par un canal distinct (téléphone, remise en main propre,
+gestionnaire de secrets). `ChangePasswordAtLogon` est activé : l'utilisateur le change à sa
+première connexion.
+
+> **Attention :** cet affichage écran n'est pas confidentiel si la **transcription PowerShell**
+> est activée (GPO *Ordinateur > Modèles d'administration > Windows PowerShell > Activer la
+> transcription PowerShell*, ou `Start-Transcript`). La transcription enregistre tout ce qui est
+> écrit dans la console, mots de passe affichés compris, dans un fichier texte dont le chemin est
+> souvent un partage réseau. Il en va de même de la journalisation des blocs de script
+> (*Script Block Logging*) et de l'historique `PSReadLine` pour les commandes saisies. Sur un
+> serveur où la transcription est active, considérez les mots de passe affichés comme écrits sur
+> disque, et donnez à ces fichiers des ACL au moins aussi restrictives que celles des journaux
+> ci-dessous.
+
+**Journalisation**
+
+Les mots de passe ne sont **jamais** écrits dans les fichiers journaux. Ceux-ci ne retiennent que
+l'action : horodatage, compte concerné et opérateur (`$env:USERDOMAIN\$env:USERNAME`), ce qui
+rend la trace exploitable en audit sans exposer de secret.
+
+Les répertoires de journaux sont créés par `New-ADRestrictedLogDirectory`
+(`Scripts/common/AD_LogTools.ps1`) avec héritage désactivé et accès restreint à SYSTEM et au
+groupe Administrateurs local. Un répertoire déjà existant n'est pas modifié : vérifiez ses ACL.
+
+**Fichiers CSV**
+
+La colonne `Password` des imports reste prise en charge, mais déposer des mots de passe en clair
+dans un fichier CSV revient à les stocker sur disque. Laissez la colonne vide : un mot de passe
+aléatoire unique sera généré pour chaque ligne et affiché dans le récapitulatif final.
+
+**Séparation des rôles**
+
+`reset_AD_employeePassword.ps1` ne réactive pas un compte désactivé. Si le compte est désactivé,
+le script avertit et s'arrête sans rien modifier : la réactivation relève de
+`reactivate_AD_employee.ps1`, qui la trace comme telle. Le déverrouillage d'un compte verrouillé
+après des échecs d'authentification reste, lui, assuré par le script de réinitialisation.
+
+**Analyse statique**
+
+`PSScriptAnalyzerSettings.psd1` active `PSUseCompatibleSyntax`, `PSUseCompatibleCommands` et
+`PSUseCompatibleTypes` sur Windows PowerShell 5.1 (profils Windows Server 2019 et 2016) :
+
+```powershell
+Invoke-ScriptAnalyzer -Path .\Scripts -Recurse -Settings .\PSScriptAnalyzerSettings.psd1
 ```
 
 ## Prérequis
@@ -343,9 +423,14 @@ Ce script PowerShell permet de créer de nouveaux utilisateurs dans Active Direc
 
 **Exemples d'utilisation :**
 ```powershell
-.\create_AD_user.ps1 -Prenom "John" -Nom "Doe" -Login "jdoe" -Email "john.doe@example.com" -Titre "Manager" -OU "OU=Users" -Password "TempP@ssw0rd123456!" -Enable "true"
+.\create_AD_user.ps1 -Prenom "John" -Nom "Doe" -Login "jdoe" -Email "john.doe@example.com" -Titre "Manager" -OU "OU=Users" -Enable "true"
 ```
-Exécute le script pour créer un nouvel utilisateur avec les propriétés spécifiées.
+Exécute le script pour créer un nouvel utilisateur avec les propriétés spécifiées. Un mot de passe aléatoire unique est généré et affiché une seule fois.
+```powershell
+$securePass = Read-Host "Mot de passe" -AsSecureString
+.\create_AD_user.ps1 -Prenom "John" -Nom "Doe" -Login "jdoe" -Email "john.doe@example.com" -OU "OU=Users" -Password $securePass
+```
+Crée l'utilisateur avec un mot de passe choisi par l'administrateur. Le paramètre `-Password` attend un **SecureString**, pas une chaîne de caractères.
 ```powershell
 .\create_AD_user.ps1 -FilePath "C:\users.csv"
 ```
@@ -361,9 +446,9 @@ Exécute le script et crée tous les utilisateurs à partir d'un fichier CSV.
 - **Manager** : Le login du manager de l'utilisateur. (facultatif)
 - **Departement** : Le département de l'utilisateur. (facultatif)
 - **Groupe** : Les groupes auxquels l'utilisateur sera ajouté, séparés par des virgules. (facultatif)
-- **Password** : Le mot de passe de l'utilisateur. (facultatif) Si non spécifié, un mot de passe par défaut sera utilisé ("TempP@ssw0rd123456!").
+- **Password** : Le mot de passe de l'utilisateur, en tant que SecureString. (facultatif) Si non spécifié, un mot de passe aléatoire unique est généré pour ce compte, affiché une seule fois et jamais journalisé (voir [Sécurité des mots de passe](#sécurité-des-mots-de-passe)).
 - **Enable** : Indique si le compte utilisateur doit être activé ou non. (facultatif, par défaut true)
-- **FilePath** : Chemin vers un fichier CSV contenant les utilisateurs à créer. Le fichier doit avoir au moins les colonnes: Prenom, Nom, Login, Email, OU (Titre, Manager, Departement, Groupe, Password sont facultatifs)
+- **FilePath** : Chemin vers un fichier CSV contenant les utilisateurs à créer. Le fichier doit avoir au moins les colonnes: Prenom, Nom, Login, Email, OU (Titre, Manager, Departement, Groupe, Password sont facultatifs). Les lignes sans mot de passe reçoivent chacune un mot de passe aléatoire différent, rassemblés dans un tableau récapitulatif unique en fin d'exécution.
 
 
 ### Ajout d'un nouvel employé (add_AD_newEmployee.ps1)
@@ -536,6 +621,8 @@ Retire l'employé et enregistre les actions dans le fichier journal spécifié.
 **Description :**
 Ce script PowerShell réactive un employé dans Active Directory en activant son compte, en le déplaçant vers une nouvelle unité organisationnelle (OU), en l'ajoutant à des groupes spécifiés et en réinitialisant son mot de passe. Il ajoute également une note avec la date de réactivation et logge toutes les actions.
 
+Le nouveau mot de passe est aléatoire, unique, affiché une seule fois à l'écran et n'est pas écrit dans le journal. C'est ce script, et non celui de réinitialisation, qui réactive un compte désactivé.
+
 **Exemples d'utilisation :**
 ```powershell
 .\reactivate_AD_employee.ps1 -Login "jdoe"
@@ -557,13 +644,17 @@ Réactive l'employé directement avec les paramètres spécifiés.
 ### Réinitialisation de mot de passe (reset_AD_employeePassword.ps1)
 
 **Description :**
-Ce script PowerShell réinitialise le mot de passe d'un utilisateur Active Directory en générant un nouveau mot de passe aléatoire sécurisé. Il force l'utilisateur à changer son mot de passe à la prochaine connexion et déverrouille le compte si nécessaire. Le nouveau mot de passe est affiché pour transmission sécurisée.
+Ce script PowerShell réinitialise le mot de passe d'un utilisateur Active Directory en générant un nouveau mot de passe aléatoire sécurisé. Il force l'utilisateur à changer son mot de passe à la prochaine connexion et déverrouille le compte si celui-ci est verrouillé.
+
+Le nouveau mot de passe est affiché une seule fois pour transmission par un canal distinct ; il n'est jamais écrit dans le journal, qui ne conserve que l'action, le compte concerné et l'opérateur.
+
+**Le script ne réactive pas un compte désactivé.** Si le compte est désactivé, il avertit et s'arrête sans modifier ni le mot de passe ni l'état du compte : utilisez `reactivate_AD_employee.ps1`, dont c'est le rôle.
 
 **Exemples d'utilisation :**
 ```powershell
 .\reset_AD_employeePassword.ps1 -Login "jdoe"
 ```
-Réinitialise le mot de passe de l'utilisateur "jdoe" et affiche le nouveau mot de passe.
+Réinitialise le mot de passe de l'utilisateur "jdoe" et affiche une seule fois le nouveau mot de passe.
 
 ```powershell
 .\reset_AD_employeePassword.ps1 -Login "jdoe" -LogFilePath "C:\Logs\password_reset.log"
