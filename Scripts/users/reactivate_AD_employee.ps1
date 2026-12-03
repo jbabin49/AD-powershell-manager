@@ -37,6 +37,9 @@ param (
 # Importer le module Active Directory
 Import-Module ActiveDirectory
 
+# Importer les fonctions communes (génération de mot de passe cryptographique)
+. (Join-Path -Path $PSScriptRoot -ChildPath "..\common\AD_PasswordTools.ps1")
+
 Function log_Action {
     param (
         [string]$Message,
@@ -155,8 +158,8 @@ Function reactivate_AD_employee {
         $Groupes = Read-Host "`nEntrez les groupes à ajouter (séparés par des virgules, laisser vide pour ignorer)"
     }
 
-    # Générer un nouveau mot de passe temporaire
-    $tempPassword = "NewTemp_$(Get-Random -Minimum 10000 -Maximum 99999)!Aa"
+    # Générer un nouveau mot de passe temporaire aléatoire et unique
+    $tempPassword = New-ADSecurePassword -Length 16
 
     try {
         # Réinitialiser le mot de passe

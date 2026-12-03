@@ -31,6 +31,9 @@ param (
 # Importer le module Active Directory
 Import-Module ActiveDirectory
 
+# Importer les fonctions communes (génération de mot de passe cryptographique)
+. (Join-Path -Path $PSScriptRoot -ChildPath "..\common\AD_PasswordTools.ps1")
+
 Function log_Action {
     param (
         [string]$Message,
@@ -42,36 +45,6 @@ Function log_Action {
     $timestamp = Get-Date -Format "yyyy-MM-dd HH:mm:ss"
     $logEntry = "$timestamp - $Message"
     Add-Content -Path $LogFilePath -Value $logEntry
-}
-
-Function generate_SecurePassword {
-    param (
-        [int]$Length = 14
-    )
-    
-    $uppercase = @('A','B','C','D','E','F','G','H','I','J','K','L','M','N','O','P','Q','R','S','T','U','V','W','X','Y','Z')
-    $lowercase = @('a','b','c','d','e','f','g','h','i','j','k','l','m','n','o','p','q','r','s','t','u','v','w','x','y','z')
-    $numbers = @('0','1','2','3','4','5','6','7','8','9')
-    $special = @('!','@','#','$','%','&','*','+','=','?')
-    
-    $password = @()
-    
-    # Garantir au moins un caractère de chaque type
-    $password += $uppercase | Get-Random
-    $password += $lowercase | Get-Random
-    $password += $numbers | Get-Random
-    $password += $special | Get-Random
-    
-    # Compléter le reste du mot de passe aléatoirement
-    $allChars = $uppercase + $lowercase + $numbers + $special
-    for ($i = $password.Count; $i -lt $Length; $i++) {
-        $password += $allChars | Get-Random
-    }
-    
-    # Mélanger les caractères
-    $password = $password | Sort-Object { Get-Random }
-    
-    return -join $password
 }
 
 Function Reset-EmployeePassword {
@@ -105,7 +78,7 @@ Function Reset-EmployeePassword {
     try {
         # Générer un nouveau mot de passe sécurisé
         Write-Host "`nGénération du nouveau mot de passe..." -ForegroundColor Yellow
-        $newPassword = generate_SecurePassword -Length 14
+        $newPassword = New-ADSecurePassword -Length 16
         $securePassword = ConvertTo-SecureString -AsPlainText $newPassword -Force
 
         # Réinitialiser le mot de passe
