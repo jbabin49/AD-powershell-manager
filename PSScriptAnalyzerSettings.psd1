@@ -29,6 +29,17 @@
                 'win-48_x64_10.0.17763.0_5.1.17763.316_x64_4.0.30319.42000_framework',
                 'win-8_x64_10.0.14393.0_5.1.14393.2791_x64_4.0.30319.42000_framework'
             )
+
+            # Faux positifs : Clear-Host et pause existent bien en Windows PowerShell 5.1,
+            # mais sous forme de fonctions definies par l'hote et non de commandes exportees
+            # par un module. Les profils de compatibilite sont generes en inventoriant les
+            # commandes des modules installes : ces deux fonctions n'y figurent donc pas, et
+            # la regle les signale comme indisponibles sur toutes les cibles.
+            # AD_Manager.ps1 les utilise de maniere legitime pour son menu interactif.
+            IgnoreCommands = @(
+                'Clear-Host',
+                'pause'
+            )
         }
 
         PSUseCompatibleTypes = @{

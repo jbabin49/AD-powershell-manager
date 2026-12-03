@@ -6,6 +6,8 @@ Les scripts peuvent être utilisés seuls ou depuis le manager.
   <summary><h2>Prérequis</h2></summary>
 
   - [Sécurité des mots de passe](#sécurité-des-mots-de-passe)
+  - [Mise à jour depuis une version antérieure](#mise-à-jour-depuis-une-version-antérieure)
+  - [Analyse statique](#analyse-statique)
   - [Module Active Directory](#module-active-directory-)
   - [Permissions](#permissions-)
   - [Exécution de scripts PowerShell](#exécution-de-scripts-powershell-)
@@ -155,7 +157,51 @@ le script avertit et s'arrête sans rien modifier : la réactivation relève de
 `reactivate_AD_employee.ps1`, qui la trace comme telle. Le déverrouillage d'un compte verrouillé
 après des échecs d'authentification reste, lui, assuré par le script de réinitialisation.
 
-**Analyse statique**
+## Mise à jour depuis une version antérieure
+
+Les versions précédentes de `reset_AD_employeePassword.ps1` et de
+`reactivate_AD_employee.ps1` écrivaient **le mot de passe en clair dans leur fichier journal**.
+Les journaux déjà produits sur vos serveurs contiennent donc des mots de passe, et la mise à jour
+des scripts ne les efface pas.
+
+Les répertoires concernés sont `C:\logs\password_reset\` et `C:\logs\user_reactivation\`,
+ainsi que tout chemin passé à l'époque via `-LogFilePath`.
+
+Pour repérer les fichiers concernés **sans rien supprimer** :
+
+```powershell
+Get-ChildItem -Path C:\logs\password_reset, C:\logs\user_reactivation -Filter *.log -Recurse -ErrorAction SilentlyContinue |
+    Select-String -Pattern "Nouveau mot de passe" |
+    Select-Object Path, LineNumber, Line
+```
+
+Pour ne lister que les fichiers, sans afficher les mots de passe à l'écran :
+
+```powershell
+Get-ChildItem -Path C:\logs\password_reset, C:\logs\user_reactivation -Filter *.log -Recurse -ErrorAction SilentlyContinue |
+    Select-String -Pattern "Nouveau mot de passe" -List |
+    Select-Object -ExpandProperty Path
+```
+
+Le motif `Nouveau mot de passe` correspond aux deux formats historiquement journalisés
+(`... Nouveau mot de passe: <clair>`). Les anciens journaux de création d'utilisateurs ne sont pas
+concernés : ils ne journalisaient pas le mot de passe, mais le mot de passe par défaut de l'époque
+étant codé en dur dans le dépôt, **tout compte créé sans `-Password` avant cette mise à jour doit
+voir son mot de passe réinitialisé** s'il ne s'est jamais connecté.
+
+La suppression est laissée à votre décision, ces fichiers pouvant relever d'une obligation de
+conservation : vérifiez d'abord la liste ci-dessus, puis supprimez-les à la main
+(`Remove-Item`) ou archivez-les dans un emplacement à accès restreint. Pensez aussi aux copies :
+sauvegardes, réplications et éventuelles transcriptions PowerShell du même serveur.
+
+Enfin, l'ACL restreinte est réappliquée aux répertoires de journaux existants au prochain
+lancement d'un des scripts concernés. Vérification :
+
+```powershell
+icacls C:\logs\password_reset
+```
+
+## Analyse statique
 
 `PSScriptAnalyzerSettings.psd1` active `PSUseCompatibleSyntax`, `PSUseCompatibleCommands` et
 `PSUseCompatibleTypes` sur Windows PowerShell 5.1 (profils Windows Server 2019 et 2016) :
