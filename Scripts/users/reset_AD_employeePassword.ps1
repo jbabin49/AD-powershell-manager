@@ -53,6 +53,9 @@ Function Reset-EmployeePassword {
         [string]$LogFilePath
     )
 
+    # Identité de l'opérateur, pour la traçabilité du journal
+    $operator = "$env:USERDOMAIN\$env:USERNAME"
+
     # Récupérer l'utilisateur AD
     $user = Get-ADUser -Filter { SamAccountName -eq $Login } -Properties DisplayName, GivenName, Surname, LockedOut, Enabled -ErrorAction SilentlyContinue
 
@@ -83,7 +86,7 @@ Function Reset-EmployeePassword {
 
         # Réinitialiser le mot de passe
         Set-ADAccountPassword -Identity $user.SamAccountName -NewPassword $securePassword -Reset -ErrorAction Stop
-        log_Action -Message "Mot de passe réinitialisé pour l'utilisateur '$Login'." -LogFilePath $LogFilePath
+        log_Action -Message "Mot de passe réinitialisé pour l'utilisateur '$Login' par l'opérateur '$operator'." -LogFilePath $LogFilePath
         Write-Host "Mot de passe réinitialisé avec succès." -ForegroundColor Green
 
         # Forcer le changement à la prochaine connexion
@@ -119,7 +122,9 @@ Function Reset-EmployeePassword {
         Write-Host ("="*60) -ForegroundColor Cyan
         Write-Host "`n"
 
-        log_Action -Message "Réinitialisation du mot de passe complétée pour l'utilisateur '$displayName' (Login: $Login). Nouveau mot de passe: $newPassword" -LogFilePath $LogFilePath
+        # Le mot de passe n'est volontairement jamais journalisé : seule l'action l'est
+        # (qui l'a faite, quand, sur quel compte). Il n'a été affiché qu'à l'écran, une fois.
+        log_Action -Message "Réinitialisation du mot de passe complétée pour l'utilisateur '$displayName' (Login: $Login) par l'opérateur '$operator'." -LogFilePath $LogFilePath
         
     } catch {
         Write-Host "Erreur lors de la réinitialisation du mot de passe: $_" -ForegroundColor Red

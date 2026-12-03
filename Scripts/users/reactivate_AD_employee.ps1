@@ -121,6 +121,9 @@ Function reactivate_AD_employee {
         [string]$LogFilePath
     )
 
+    # Identité de l'opérateur, pour la traçabilité du journal
+    $operator = "$env:USERDOMAIN\$env:USERNAME"
+
     # Récupérer l'utilisateur AD
     $user = Get-ADUser -Filter { SamAccountName -eq $Login } -Properties DisplayName, GivenName, Surname, Info, Enabled -ErrorAction SilentlyContinue
 
@@ -167,8 +170,24 @@ Function reactivate_AD_employee {
         Set-ADAccountPassword -Identity $user.SamAccountName -NewPassword (ConvertTo-SecureString -AsPlainText $tempPassword -Force) -Reset -ErrorAction Stop
         Set-ADUser -Identity $user.SamAccountName -ChangePasswordAtLogon $true -ErrorAction Stop
         Write-Host "Mot de passe réinitialisé avec succès." -ForegroundColor Green
-        Write-Host "Nouveau mot de passe temporaire: $tempPassword" -ForegroundColor Cyan
-        log_Action -Message "Mot de passe réinitialisé pour l'utilisateur '$Login'. Nouveau mot de passe: $tempPassword" -LogFilePath $LogFilePath
+
+        # Unique affichage du mot de passe, volontairement placé juste après la
+        # réinitialisation : si une étape suivante échoue, l'opérateur a tout de même
+        # le mot de passe du compte qui vient d'être modifié.
+        Write-Host "`n"
+        Write-Host ("="*60) -ForegroundColor Cyan
+        Write-Host "     NOUVEAU MOT DE PASSE À COMMUNIQUER À L'UTILISATEUR" -ForegroundColor Yellow
+        Write-Host ("="*60) -ForegroundColor Cyan
+        Write-Host "`nUtilisateur: $displayName" -ForegroundColor White
+        Write-Host "Login: $Login" -ForegroundColor White
+        Write-Host "Nouveau mot de passe: $tempPassword" -ForegroundColor Green -BackgroundColor Black
+        Write-Host "`nCe mot de passe doit être changé à la première connexion." -ForegroundColor Yellow
+        Write-Host ("="*60) -ForegroundColor Cyan
+        Write-Host "`n"
+
+        # Le mot de passe n'est volontairement jamais journalisé : seule l'action l'est
+        # (qui l'a faite, quand, sur quel compte).
+        log_Action -Message "Mot de passe réinitialisé pour l'utilisateur '$Login' par l'opérateur '$operator'." -LogFilePath $LogFilePath
 
         # Activer le compte utilisateur
         Write-Host "Activation du compte..." -ForegroundColor Yellow
@@ -210,8 +229,8 @@ Function reactivate_AD_employee {
         log_Action -Message "Notes mises à jour pour l'utilisateur '$Login': $newNotes" -LogFilePath $LogFilePath
 
         Write-Host "`nUtilisateur '$displayName' réactivé avec succès." -ForegroundColor Green
-        Write-Host "N'oubliez pas de communiquer le nouveau mot de passe à l'utilisateur: $tempPassword" -ForegroundColor Yellow
-        log_Action -Message "Utilisateur '$displayName' (Login: $Login) complètement réactivé." -LogFilePath $LogFilePath
+        Write-Host "N'oubliez pas de communiquer le nouveau mot de passe affiché plus haut à l'utilisateur." -ForegroundColor Yellow
+        log_Action -Message "Utilisateur '$displayName' (Login: $Login) complètement réactivé par l'opérateur '$operator'." -LogFilePath $LogFilePath
     } catch {
         Write-Host "Erreur lors de la réactivation de l'utilisateur: $_" -ForegroundColor Red
         log_Action -Message "Erreur lors de la réactivation de '$Login': $_" -LogFilePath $LogFilePath
