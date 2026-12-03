@@ -18,17 +18,25 @@
 Function New-ADRestrictedLogDirectory {
     <#
     .SYNOPSIS
-        Crée si besoin un répertoire de journaux accessible aux seuls SYSTEM et Administrateurs.
+        Garantit un répertoire de journaux accessible aux seuls SYSTEM et Administrateurs.
     .DESCRIPTION
-        À la création, l'héritage est désactivé et seules deux entrées sont posées :
-        SYSTEM et le groupe Administrateurs local, en contrôle total, héritable par les
-        fichiers du répertoire.
+        Le répertoire est créé s'il n'existe pas, et l'ACL restreinte est appliquée dans
+        tous les cas, répertoire déjà présent compris : l'héritage est désactivé et seules
+        deux entrées subsistent, SYSTEM et le groupe Administrateurs local, en contrôle
+        total héritable par les fichiers du répertoire.
+
+        Traiter aussi le répertoire existant est le cas le plus courant, et le seul qui
+        compte sur un serveur où les versions précédentes de ces scripts ont déjà tourné :
+        le répertoire y est déjà présent, avec les permissions heritées de C:\logs.
+
+        L'opération est donc idempotente et volontairement normative : les ACE explicites
+        déjà posées sur le répertoire sont purgées, sans quoi désactiver l'héritage
+        laisserait subsister une éventuelle entrée explicite (un "Utilisateurs : Lecture"
+        ajouté à la main, par exemple). Une exception ACL voulue sur ces répertoires doit
+        donc être posée ailleurs que sur le répertoire lui-même.
 
         Les comptes sont désignés par leur SID bien connu et non par leur nom, qui est
         localisé ("BUILTIN\Administrators" n'existe pas sur un Windows en français).
-
-        Si le répertoire existe déjà, ses ACL ne sont pas modifiées : le script ne présume
-        pas d'une configuration mise en place volontairement par l'administrateur.
 
         Un échec de pose d'ACL (droits insuffisants) est signalé mais n'interrompt pas le
         script appelant : la journalisation ne doit pas bloquer une opération AD en cours.
@@ -44,12 +52,11 @@ Function New-ADRestrictedLogDirectory {
         [string]$Path
     )
 
-    if (Test-Path -Path $Path) {
-        Write-Verbose "Le répertoire de journaux '$Path' existe déjà, ses ACL ne sont pas modifiées."
-        return $Path
+    $created = $false
+    if (-not (Test-Path -Path $Path)) {
+        New-Item -ItemType Directory -Path $Path -Force | Out-Null
+        $created = $true
     }
-
-    New-Item -ItemType Directory -Path $Path -Force | Out-Null
 
     try {
         $system = New-Object System.Security.Principal.SecurityIdentifier(
@@ -60,6 +67,13 @@ Function New-ADRestrictedLogDirectory {
         $acl = Get-Acl -Path $Path
         # $true  : protéger des ACL héritées ; $false : ne pas recopier les règles héritées
         $acl.SetAccessRuleProtection($true, $false)
+
+        # Purger les ACE explicites restantes : désactiver l'héritage ne les retire pas,
+        # et sur un répertoire préexistant ce sont précisément elles qui pourraient
+        # continuer à donner accès aux journaux.
+        foreach ($identity in @($acl.Access | ForEach-Object { $_.IdentityReference } | Select-Object -Unique)) {
+            $null = $acl.PurgeAccessRules($identity)
+        }
 
         foreach ($identity in @($system, $admins)) {
             $rule = New-Object System.Security.AccessControl.FileSystemAccessRule(
@@ -73,10 +87,14 @@ Function New-ADRestrictedLogDirectory {
         }
 
         Set-Acl -Path $Path -AclObject $acl
-        Write-Verbose "Répertoire de journaux '$Path' créé, accès restreint à SYSTEM et Administrateurs."
+        if ($created) {
+            Write-Verbose "Répertoire de journaux '$Path' créé, accès restreint à SYSTEM et Administrateurs."
+        } else {
+            Write-Verbose "Répertoire de journaux '$Path' déjà présent, ACL restreinte réappliquée (SYSTEM et Administrateurs)."
+        }
     } catch {
         Write-Host "Avertissement: Impossible de restreindre les permissions du répertoire de journaux '$Path': $_" -ForegroundColor Yellow
-        Write-Host "Le répertoire hérite des permissions de son parent. Vérifiez ses ACL manuellement." -ForegroundColor Yellow
+        Write-Host "Ses permissions restent inchangées (héritées de son parent, ou telles que trouvées). Vérifiez ses ACL manuellement: icacls '$Path'" -ForegroundColor Yellow
     }
 
     return $Path
