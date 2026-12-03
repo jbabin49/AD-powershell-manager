@@ -28,6 +28,9 @@ param (
 # Importer le module Active Directory
 Import-Module ActiveDirectory
 
+# Importer les fonctions communes (génération de mot de passe cryptographique)
+. (Join-Path -Path $PSScriptRoot -ChildPath "..\common\AD_PasswordTools.ps1")
+
 Function log_Action {
     param (
         [string]$Message,
@@ -128,8 +131,9 @@ Function remove_AD_employee {
         return
     }
 
-    # Générer un mot de passe temporaire
-    $tempPassword = "RemovalTemp_$(Get-Random -Minimum 10000 -Maximum 99999)!"
+    # Générer un mot de passe temporaire aléatoire : le compte est condamné, ce mot de
+    # passe n'est ni affiché ni journalisé, il sert uniquement à en couper l'accès.
+    $tempPassword = New-ADSecurePassword -Length 16
 
     try {
         # Réinitialiser le mot de passe
